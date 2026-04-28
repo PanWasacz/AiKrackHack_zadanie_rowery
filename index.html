@@ -1,0 +1,800 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SmartBike Kraków</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  :root {
+    --bg:     #0a0c0f;
+    --panel:  #111418;
+    --border: #1e2530;
+    --green:  #00ff88;
+    --blue:   #00b8ff;
+    --orange: #ff6b35;
+    --purple: #b06aff;
+    --yellow: #ffe033;
+    --red:    #ff3366;
+    --cyan:   #00ffee;
+    --smog:   #ff8c42;
+    --text:   #e8edf2;
+    --muted:  #5a6478;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    background:var(--bg); color:var(--text);
+    font-family:'Space Mono',monospace;
+    display:grid;
+    grid-template-rows:52px 1fr;
+    grid-template-columns:270px 1fr;
+    height:100vh; overflow:hidden;
+  }
+
+  /* ── HEADER ── */
+  header {
+    grid-column:1/-1;
+    background:var(--panel); border-bottom:1px solid var(--border);
+    display:flex; align-items:center; padding:0 18px; gap:12px;
+  }
+  .logo { font-family:'Syne',sans-serif; font-size:17px; color:var(--green); }
+  .logo span { color:var(--text); }
+  .tag { font-size:9px; letter-spacing:2px; border:1px solid rgba(0,255,136,.3); color:var(--green); padding:2px 7px; border-radius:2px; }
+  .dot { width:7px;height:7px;background:var(--green);border-radius:50%;animation:pulse 2s infinite;margin-left:auto; }
+  @keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(0,255,136,.4)}50%{box-shadow:0 0 0 6px rgba(0,255,136,0)}}
+  #status { font-size:10px; color:var(--muted); margin-left:8px; }
+
+  /* ── SIDEBAR ── */
+  aside {
+    background:var(--panel); border-right:1px solid var(--border);
+    overflow-y:auto;
+  }
+  aside::-webkit-scrollbar{width:3px}
+  aside::-webkit-scrollbar-thumb{background:var(--border)}
+
+  .sec { padding:12px 14px 14px; border-bottom:1px solid var(--border); }
+  .sec-title { font-size:9px; letter-spacing:3px; color:var(--muted); text-transform:uppercase; margin-bottom:10px; }
+
+  /* ── STAT CARDS ── */
+  .stats { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+  .stat {
+    background:var(--bg); border:1px solid var(--border);
+    border-radius:3px; padding:9px 10px;
+    border-left:3px solid var(--green);
+  }
+  .stat.b{border-left-color:var(--blue)}
+  .stat.o{border-left-color:var(--orange)}
+  .stat.p{border-left-color:var(--purple)}
+  .stat.y{border-left-color:var(--yellow)}
+  .stat.r{border-left-color:var(--red)}
+  .stat.w{border-left-color:#555}
+  .stat.c{border-left-color:var(--cyan)}
+  .stat.s{border-left-color:var(--smog)}
+  .stat.h{border-left-color:#ff3366}
+  .stat.k{border-left-color:#b06aff}
+  .stat-val { font-family:'Syne',sans-serif; font-size:18px; line-height:1; }
+  .stat-lbl { font-size:9px; color:var(--muted); margin-top:3px; }
+
+  /* ── LAYER TOGGLES ── */
+  .layer {
+    display:flex; align-items:center; gap:8px;
+    padding:7px 9px; border-radius:3px; cursor:pointer;
+    border:1px solid transparent; margin-bottom:4px;
+    transition:.15s; user-select:none;
+  }
+  .layer:hover { background:rgba(255,255,255,.03); border-color:var(--border); }
+  .layer.active { border-color:rgba(255,255,255,.12); background:rgba(255,255,255,.04); }
+  .swatch { width:10px;height:10px;border-radius:50%;flex-shrink:0; }
+  .swatch.sq { border-radius:2px; }
+  .lname { font-size:11px; flex:1; }
+  .tog {
+    width:26px;height:14px;background:var(--border);
+    border-radius:7px;position:relative;transition:.2s;flex-shrink:0;
+  }
+  .tog::after {
+    content:'';position:absolute;width:10px;height:10px;
+    background:#fff;border-radius:50%;top:2px;left:2px;transition:.2s;
+  }
+  .tog.on { background:var(--green); }
+  .tog.on::after { left:14px; }
+
+  /* ── TABLES ── */
+  .counter-table { width:100%; border-collapse:collapse; font-size:10px; }
+  .counter-table th { color:var(--muted); font-weight:400; text-align:left; padding:3px 0; border-bottom:1px solid var(--border); }
+  .counter-table td { padding:4px 0; border-bottom:1px solid rgba(30,37,48,.5); }
+  .counter-table tr:hover td { background:rgba(255,255,255,.02); cursor:pointer; }
+  .count-val { color:var(--cyan); font-weight:700; text-align:right; }
+
+  .routes-table { width:100%; border-collapse:collapse; font-size:10px; }
+  .routes-table th { color:var(--muted); font-weight:400; text-align:left; padding:3px 0; border-bottom:1px solid var(--border); }
+  .routes-table td { padding:4px 2px; border-bottom:1px solid rgba(30,37,48,.5); font-size:9px; }
+  .routes-table tr:hover td { background:rgba(255,255,255,.02); cursor:pointer; }
+  .route-km { color:var(--yellow); font-weight:700; text-align:right; }
+
+  /* ── FEATURE IMPORTANCE BARS ── */
+  .fi-bar-wrap { margin:3px 0; }
+  .fi-label { font-size:9px; color:var(--muted); display:flex; justify-content:space-between; margin-bottom:1px; }
+  .fi-bar { height:5px; border-radius:2px; background:var(--border); }
+  .fi-fill { height:100%; border-radius:2px; }
+  .fi-fill.top1 { background:var(--red); }
+  .fi-fill.top2 { background:var(--orange); }
+  .fi-fill.top3 { background:var(--yellow); }
+  .fi-fill.top4 { background:#888; }
+  .fi-fill.top5 { background:#555; }
+
+  /* ── LEAFLET POPUP ── */
+  .leaflet-popup-content-wrapper {
+    background:var(--panel)!important; border:1px solid var(--border)!important;
+    border-radius:4px!important; color:var(--text)!important;
+    font-family:'Space Mono',monospace!important; font-size:11px!important;
+    box-shadow:0 4px 20px rgba(0,0,0,.5)!important;
+    max-width:280px!important;
+  }
+  .leaflet-popup-tip { background:var(--panel)!important }
+
+  /* ── LEGEND ── */
+  .legend {
+    position:absolute; bottom:16px; right:16px;
+    background:rgba(17,20,24,.93); border:1px solid var(--border);
+    border-radius:5px; padding:12px 14px; z-index:1000;
+    backdrop-filter:blur(8px); min-width:185px;
+  }
+  .legend-title { font-size:9px; letter-spacing:3px; color:var(--muted); margin-bottom:8px; }
+  .leg { display:flex; align-items:center; gap:8px; margin-bottom:5px; font-size:11px; }
+  .leg-line { width:20px; height:3px; border-radius:2px; flex-shrink:0; }
+  .leg-dot  { width:8px; height:8px; border-radius:50%; flex-shrink:0; }
+  .grad { height:8px; border-radius:2px; margin:4px 0; }
+  .grad-lbl { display:flex; justify-content:space-between; font-size:9px; color:var(--muted); }
+  .grad-sep { border-top:1px solid var(--border); margin:8px 0 6px; }
+
+  /* ── DISTRICT SELECTOR ── */
+  .district-select {
+    width:100%; background:var(--bg); color:var(--text);
+    border:1px solid var(--border); border-radius:3px;
+    font-family:'Space Mono',monospace; font-size:11px;
+    padding:7px 9px; cursor:pointer; outline:none; transition:.15s;
+  }
+  .district-select:hover { border-color:rgba(0,184,255,.3); }
+  .district-select:focus { border-color:var(--blue); }
+  .district-select option { background:var(--panel); }
+
+  .district-tooltip {
+    background:var(--panel); border:1px solid var(--border);
+    color:var(--blue); font-family:'Space Mono',monospace;
+    font-size:11px; padding:4px 8px; border-radius:3px;
+    box-shadow:0 2px 8px rgba(0,0,0,.4);
+  }
+  .leaflet-tooltip.district-tooltip::before { display:none; }
+
+  .district-badge {
+    display:inline-block; padding:2px 7px; border-radius:2px;
+    font-size:9px; letter-spacing:1px; margin-left:auto;
+    background:rgba(0,184,255,.12); color:var(--blue);
+    border:1px solid rgba(0,184,255,.3);
+  }
+
+  /* ── LOADER ── */
+  #loader {
+    position:absolute; inset:0; background:rgba(10,12,15,.88);
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    z-index:2000; gap:10px;
+  }
+  .spinner { width:30px; height:30px; border:3px solid var(--border); border-top-color:var(--green); border-radius:50%; animation:spin .8s linear infinite; }
+  @keyframes spin { to { transform:rotate(360deg) } }
+  #loader-txt { font-size:11px; color:var(--muted); }
+  #loader-sub { font-size:10px; color:var(--border); }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">SmartBike<span>KRK</span></div>
+  <div class="tag">AI KRAK HACK 2026</div>
+  <div class="dot"></div>
+  <div id="status">Ładowanie...</div>
+</header>
+
+<aside>
+  <div class="sec">
+    <div class="sec-title">Statystyki</div>
+    <div class="stats">
+      <div class="stat">  <div class="stat-val" id="s-cycling">—</div>   <div class="stat-lbl">Ścieżki rowerowe</div></div>
+      <div class="stat b"><div class="stat-val" id="s-racks">—</div>     <div class="stat-lbl">Stojaki</div></div>
+      <div class="stat p"><div class="stat-val" id="s-green">—</div>     <div class="stat-lbl">Tereny zielone</div></div>
+      <div class="stat o"><div class="stat-val" id="s-noise">—</div>     <div class="stat-lbl">Strefy hałasu</div></div>
+      <div class="stat w"><div class="stat-val" id="s-streets">—</div>   <div class="stat-lbl">Segm. ulic</div></div>
+      <div class="stat y"><div class="stat-val" id="s-stops">—</div>     <div class="stat-lbl">Przystanki</div></div>
+      <div class="stat c"><div class="stat-val" id="s-counters">—</div>  <div class="stat-lbl">Liczniki</div></div>
+      <div class="stat s"><div class="stat-val" id="s-smog">—</div>      <div class="stat-lbl">Stacje smog</div></div>
+      <div class="stat h"><div class="stat-val" id="s-hexagons">—</div>  <div class="stat-lbl">Hexagony</div></div>
+      <div class="stat k"><div class="stat-val" id="s-clusters">—</div>  <div class="stat-lbl">Klastry DBSCAN</div></div>
+    </div>
+  </div>
+
+  <div class="sec" id="district-sec">
+    <div class="sec-title" style="display:flex;align-items:center">
+      Dzielnica
+      <span class="district-badge" id="district-badge" style="display:none">FILTR AKTYWNY</span>
+    </div>
+    <select class="district-select" id="district-select" onchange="applyDistrict()">
+      <option value="">— całe miasto —</option>
+    </select>
+  </div>
+
+  <div class="sec">
+    <div class="sec-title">Warstwy</div>
+    <div id="layer-list"></div>
+  </div>
+
+  <div class="sec" id="routes-panel" style="display:none">
+    <div class="sec-title">Proponowane trasy</div>
+    <table class="routes-table">
+      <thead><tr><th>Trasa</th><th style="text-align:right">km</th><th style="text-align:right">🌿</th></tr></thead>
+      <tbody id="routes-tbody"></tbody>
+    </table>
+  </div>
+
+  <div class="sec" id="counters-panel" style="display:none">
+    <div class="sec-title">Liczniki — śr. 3 miesiące</div>
+    <table class="counter-table">
+      <thead><tr><th>Lokalizacja</th><th style="text-align:right">Rowery/dzień</th></tr></thead>
+      <tbody id="counter-tbody"></tbody>
+    </table>
+  </div>
+
+  <div class="sec" style="font-size:10px;color:var(--muted);line-height:1.8">
+    <div class="sec-title">Model NEED_SCORE</div>
+    22% brak ścieżki + odległość<br>
+    12% przystanki · 12% stojaki<br>
+    12% redukcja hałasu · 10% liczniki<br>
+    10% zieleń · 8% infra ZTP<br>
+    8% smog PM10 · 6% POI<br>
+    <span style="color:var(--purple)">DBSCAN → klastry obszarów</span><br>
+    <span style="color:var(--yellow)">Dijkstra → optymalne trasy</span>
+  </div>
+
+  <div class="sec" style="font-size:10px;color:var(--muted);line-height:1.8">
+    <div class="sec-title">Źródła danych</div>
+    Ścieżki/stojaki/zieleń: ZTP Kraków<br>
+    Hałas: UMWM (8 typów)<br>
+    Ulice/przystanki: OSM<br>
+    Liczniki: liczniki-rowerowe.pl<br>
+    Smog: dane PM10 Kraków
+  </div>
+</aside>
+
+<div style="position:relative;overflow:hidden">
+  <div id="map" style="width:100%;height:100%"></div>
+
+  <div class="legend">
+    <div class="legend-title">LEGENDA</div>
+    <div class="leg"><div style="width:20px;height:0;border-top:3px dashed #ffe033;flex-shrink:0"></div>Nowe odcinki</div>
+    <div class="leg"><div style="width:20px;height:2px;background:#555;flex-shrink:0"></div>Pełna trasa</div>
+    <div class="leg"><div class="leg-line" style="background:#00ff88"></div>Ścieżki rowerowe</div>
+    <div class="leg"><div class="leg-dot" style="background:#00b8ff"></div>Stojaki rowerowe</div>
+    <div class="leg"><div class="leg-dot" style="background:#ff3366"></div>Tram &nbsp;·&nbsp; <div class="leg-dot" style="background:#ffe033;margin-left:2px"></div>Bus</div>
+    <div class="leg"><div class="leg-dot" style="background:#00ffee"></div>Licznik rowerowy</div>
+    <div class="leg"><div class="leg-line" style="background:#b06aff;height:8px;opacity:.5"></div>Zieleń</div>
+    <div class="leg"><div style="width:20px;height:0;border-top:2px dashed #00b8ff;flex-shrink:0"></div>Dzielnice</div>
+    <div class="grad-sep"></div>
+    <div style="font-size:9px;color:var(--muted);margin-bottom:3px">NEED_SCORE</div>
+    <div class="grad" style="background:linear-gradient(90deg,#1a9641,#ffe033,#ff3366)"></div>
+    <div class="grad-lbl"><span>niski</span><span>krytyczny</span></div>
+    <div class="grad-sep"></div>
+    <div style="font-size:9px;color:var(--muted);margin-bottom:3px">KLASTRY DBSCAN</div>
+    <div class="leg"><div class="leg-dot" style="background:#ff3366"></div>#1 &nbsp;·&nbsp; <div class="leg-dot" style="background:#ff6b35;margin-left:2px"></div>#2 &nbsp;·&nbsp; <div class="leg-dot" style="background:#ffe033;margin-left:2px"></div>#3+</div>
+    <div class="grad-sep"></div>
+    <div style="font-size:9px;color:var(--muted);margin-bottom:3px">HAŁAS</div>
+    <div class="grad" style="background:linear-gradient(90deg,#1a9641,#fee08b,#d73027)"></div>
+    <div class="grad-lbl"><span>niski</span><span>wysoki</span></div>
+    <div class="grad-sep"></div>
+    <div style="font-size:9px;color:var(--muted);margin-bottom:3px">SMOG PM10</div>
+    <div class="grad" style="background:linear-gradient(90deg,#00ff88,#ffe033,#ff3366)"></div>
+    <div class="grad-lbl"><span>&lt;20</span><span>30</span><span>&gt;40 µg/m³</span></div>
+  </div>
+
+  <div id="loader">
+    <div class="spinner"></div>
+    <div id="loader-txt">Inicjalizacja mapy...</div>
+    <div id="loader-sub"></div>
+  </div>
+</div>
+
+<script>
+const map = L.map('map', { center:[50.0647,19.9450], zoom:13 });
+L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+  attribution:'© OpenStreetMap © CARTO', maxZoom:19
+}).addTo(map);
+
+const NOISE_COLORS   = ['#1a9641','#52b747','#a6d96a','#d9ef8b','#fee08b','#fdae61','#f46d43','#d73027'];
+const HEX_COLORS     = { niski:'#1a9641', średni:'#ffe033', wysoki:'#ff6b35', krytyczny:'#ff3366' };
+const CLUSTER_COLORS = ['#ff3366','#ff6b35','#ffe033','#00ff88','#00b8ff','#b06aff','#ff88cc','#88ffcc'];
+const DISTRICT_COLOR = '#00b8ff';  // jeden token — używany wszędzie
+
+function smogColor(pm) {
+  if (pm < 20) return '#00ff88';
+  if (pm < 30) return '#ffe033';
+  if (pm < 40) return '#ff6b35';
+  return '#ff3366';
+}
+function smogLabel(pm) {
+  if (pm < 20) return '🟢 dobra';
+  if (pm < 30) return '🟡 umiarkowana';
+  if (pm < 40) return '🟠 zła';
+  return '🔴 bardzo zła';
+}
+
+function fiBar(label, pct, cls) {
+  return `
+    <div class="fi-bar-wrap">
+      <div class="fi-label"><span>${label}</span><span>${pct}%</span></div>
+      <div class="fi-bar"><div class="fi-fill ${cls}" style="width:${Math.min(pct,100)}%"></div></div>
+    </div>`;
+}
+
+const LAYERS = [
+  { id:'districts',            label:'Granice dzielnic',                                            type:'districts',                       on:false },
+  { id:'proposed_routes_full', label:'Pełne trasy (kontekst)',                                      type:'proposed_full',                   on:true  },
+  { id:'proposed_routes',      label:'Nowe odcinki ścieżek',                                        type:'proposed',                        on:true  },
+  { id:'clusters',             label:'Klastry DBSCAN',                                              type:'clusters',   stat:'s-clusters',  on:true  },
+  { id:'hexagons',             label:'NEED_SCORE (hexagony)',                                        type:'hexagons',   stat:'s-hexagons',  on:true  },
+  { id:'cycling_paths',        label:'Ścieżki rowerowe',  color:'#00ff88', weight:2.5, opacity:.85, type:'line',       stat:'s-cycling',   on:true  },
+  { id:'streets',              label:'Ulice (OSM)',        color:'#ffffff', weight:.7,  opacity:.2,  type:'line',       stat:'s-streets',   on:false },
+  { id:'bike_racks',           label:'Stojaki rowerowe',   color:'#00b8ff', radius:3,               type:'point',      stat:'s-racks',     on:false },
+  { id:'bike_infra',           label:'Infrastruktura ZTP', color:'#00eeff', radius:4,               type:'point',                          on:false },
+  { id:'green_areas',          label:'Tereny zielone',     color:'#b06aff', fillOp:.22, weight:1,   type:'poly',       stat:'s-green',     on:false },
+  { id:'noise',                label:'Hałas (8 typów)',                                              type:'noise',      stat:'s-noise',     on:false },
+  { id:'stops',                label:'Przystanki kom.',                                              type:'stops',      stat:'s-stops',     on:false },
+  { id:'counters',             label:'Liczniki rowerowe',                                            type:'counters',   stat:'s-counters',  on:true  },
+  { id:'smog',                 label:'Smog PM10',                                                   type:'smog',       stat:'s-smog',      on:false },
+];
+
+const groups  = {};
+const visible = {};
+LAYERS.forEach(l => visible[l.id] = l.on);
+
+// ── LOAD ──────────────────────────────────────────────────────────────────────
+async function loadLayer(cfg) {
+  let data;
+  if (cfg.type === 'districts') {
+    if (!districtFeatures.length) return null;
+    data = { type:'FeatureCollection', features: districtFeatures };
+  } else {
+    try {
+      const res = await fetch(`output/${cfg.id}.geojson`);
+      if (!res.ok) throw new Error(res.status);
+      data = await res.json();
+    } catch(e) {
+      console.warn(`Brak output/${cfg.id}.geojson`);
+      return null;
+    }
+  }
+  allData[cfg.id] = data;
+  return _buildFromData(cfg, data);
+}
+
+// ── SIDEBAR ───────────────────────────────────────────────────────────────────
+function buildSidebar() {
+  const list = document.getElementById('layer-list');
+  LAYERS.forEach(cfg => {
+    let color = cfg.color || '#888';
+    if (cfg.type==='noise')         color = '#f46d43';
+    if (cfg.type==='stops')         color = '#ff3366';
+    if (cfg.type==='counters')      color = '#00ffee';
+    if (cfg.type==='smog')          color = '#ff8c42';
+    if (cfg.type==='hexagons')      color = '#ff3366';
+    if (cfg.type==='clusters')      color = '#ff3366';
+    if (cfg.type==='proposed')      color = '#ffe033';
+    if (cfg.type==='proposed_full') color = '#444';
+    if (cfg.type==='districts')     color = DISTRICT_COLOR;
+
+    let swatchHtml;
+    if (cfg.type==='districts') {
+      swatchHtml = `<div style="width:20px;height:0;border-top:2px dashed ${DISTRICT_COLOR};flex-shrink:0;margin-top:5px"></div>`;
+    } else if (cfg.type==='stops') {
+      swatchHtml = `<div style="display:flex;gap:2px"><div class="swatch" style="background:#ff3366"></div><div class="swatch" style="background:#ffe033"></div></div>`;
+    } else if (cfg.type==='smog') {
+      swatchHtml = `<div style="display:flex;gap:2px"><div class="swatch" style="background:#00ff88"></div><div class="swatch" style="background:#ffe033"></div><div class="swatch" style="background:#ff3366"></div></div>`;
+    } else if (cfg.type==='hexagons') {
+      swatchHtml = `<div style="display:flex;gap:2px"><div class="swatch sq" style="background:#1a9641"></div><div class="swatch sq" style="background:#ffe033"></div><div class="swatch sq" style="background:#ff3366"></div></div>`;
+    } else if (cfg.type==='clusters') {
+      swatchHtml = `<div style="display:flex;gap:2px"><div class="swatch sq" style="background:#ff3366"></div><div class="swatch sq" style="background:#ff6b35"></div><div class="swatch sq" style="background:#ffe033"></div></div>`;
+    } else if (cfg.type==='proposed') {
+      swatchHtml = `<div style="width:20px;height:0;border-top:3px dashed #ffe033;flex-shrink:0;margin-top:5px"></div>`;
+    } else if (cfg.type==='proposed_full') {
+      swatchHtml = `<div style="width:20px;height:0;border-top:2px dashed #444;flex-shrink:0;margin-top:5px"></div>`;
+    } else if (cfg.type==='noise'||cfg.type==='poly') {
+      swatchHtml = `<div class="swatch sq" style="background:${color}"></div>`;
+    } else {
+      swatchHtml = `<div class="swatch" style="background:${color}"></div>`;
+    }
+
+    const div = document.createElement('div');
+    div.className = 'layer' + (cfg.on?' active':'');
+    div.id = 'li-'+cfg.id;
+    div.innerHTML = `${swatchHtml}<div class="lname">${cfg.label}</div><div class="tog ${cfg.on?'on':''}" id="tog-${cfg.id}"></div>`;
+    div.onclick = () => toggleLayer(cfg.id);
+    list.appendChild(div);
+  });
+}
+
+function toggleLayer(id) {
+  const grp = groups[id];
+  if (!grp) { console.warn('Brak warstwy:', id); return; }
+  visible[id] = !visible[id];
+  const li  = document.getElementById('li-'+id);
+  const tog = document.getElementById('tog-'+id);
+  if (visible[id]) { grp.addTo(map); li.classList.add('active'); tog.classList.add('on'); }
+  else             { map.removeLayer(grp); li.classList.remove('active'); tog.classList.remove('on'); }
+}
+
+// ── BUILD LAYER FROM DATA ─────────────────────────────────────────────────────
+function _buildFromData(cfg, data) {
+  if (!data) return null;
+  const count = data.features?.length ?? 0;
+  if (cfg.stat) {
+    const el = document.getElementById(cfg.stat);
+    if (el) el.textContent = count >= 1000 ? (count/1000).toFixed(1)+'k' : count;
+  }
+
+  if (cfg.type === 'districts') {
+    return L.geoJSON(data, {
+      style: () => ({
+        color:       DISTRICT_COLOR,
+        fillColor:   'transparent',
+        weight:      1.5,
+        opacity:     .6,
+        dashArray:   '6,4'
+      }),
+      onEachFeature:(f,l) => {
+        const name = f.properties?.name || '';
+        l.bindTooltip(name, { sticky:true, className:'district-tooltip' });
+        l.on('mouseover', () => {
+          l.setStyle({ color:DISTRICT_COLOR, fillColor:DISTRICT_COLOR, fillOpacity:.08, weight:2.5, opacity:1, dashArray:'' });
+          l.bringToFront();
+        });
+        l.on('mouseout', () => {
+          l.setStyle({ color:DISTRICT_COLOR, fillColor:'transparent', weight:1.5, opacity:.6, dashArray:'6,4' });
+        });
+        l.on('click', () => {
+          const sel = document.getElementById('district-select');
+          if (sel) { sel.value = name; applyDistrict(); }
+        });
+      }
+    });
+  }
+
+  if (cfg.type === 'proposed_full') {
+    return L.geoJSON(data, {
+      style: () => ({ color:'#444', weight:2.5, opacity:.7, dashArray:'6,4' }),
+      onEachFeature:(f,l) => {
+        const p = f.properties||{};
+        l.bindPopup(`🛤️ <b>${p.label}</b><br>
+          Łączna długość: ${(p.total_len_m/1000).toFixed(2)} km<br>
+          Nowe odcinki: ${(p.new_len_m/1000).toFixed(2)} km<br>
+          Przez istniejące: <b style="color:#00ff88">${p.existing_pct}%</b>`);
+      }
+    });
+  }
+
+  if (cfg.type === 'proposed') {
+    const tbody = document.getElementById('routes-tbody');
+    document.getElementById('routes-panel').style.display = 'block';
+    return L.geoJSON(data, {
+      style: () => ({ color:'#ffe033', weight:4, opacity:.95, dashArray:'12,5' }),
+      onEachFeature:(f,l) => {
+        const p = f.properties||{};
+        l.bindPopup(`🚴 <b>${p.label}</b><br>
+          Nowy odcinek: <b style="color:#ffe033">${(p.new_len_m/1000).toFixed(2)} km</b><br>
+          Przez zieleń: <b style="color:#b06aff">${p.green_pct}%</b><br>
+          Connectorów: ${p.n_connectors||0} · Odcinków: ${p.n_segments||1}`);
+        const tr = document.createElement('tr');
+        const short = p.label?.replace('Klaster #','#') || '?';
+        tr.innerHTML = `<td>${short}</td>
+          <td class="route-km">${(p.new_len_m/1000).toFixed(1)}</td>
+          <td style="text-align:right;color:#b06aff">${p.green_pct}%</td>`;
+        tr.onclick = () => { map.fitBounds(l.getBounds(),{padding:[40,40]}); l.openPopup(); };
+        tbody.appendChild(tr);
+      }
+    });
+  }
+
+  if (cfg.type === 'clusters') {
+    const fiLabels = {
+      cycling_need: 'Brak ścieżek rowerowych',
+      stops:        'Gęstość przystanków',
+      racks:        'Stojaki (popyt)',
+      infra:        'Infrastruktura ZTP',
+      noise:        'Redukcja hałasu',
+      green_bonus:  'Bliskość zieleni',
+      counter:      'Ruch rowerowy',
+      smog:         'Smog PM10',
+      poi:          'Punkty POI',
+    };
+    return L.geoJSON(data, {
+      style: f => {
+        const p = f.properties||{};
+        const color = CLUSTER_COLORS[Math.min((p.rank||1)-1, CLUSTER_COLORS.length-1)];
+        return { color:'#fff', weight:2, fillColor:color, fillOpacity:0.4, opacity:0.85 };
+      },
+      onEachFeature:(f,l) => {
+        const p = f.properties||{};
+        const icons = { krytyczny:'🔴', wysoki:'🟠', średni:'🟡' };
+        const score = ((p.need_score||0)*100).toFixed(1);
+        const barClasses = ['top1','top2','top3','top4','top5'];
+
+        let fiBars = '';
+        if (p.feature_importance) {
+          try {
+            const fi = typeof p.feature_importance === 'string'
+              ? JSON.parse(p.feature_importance)
+              : p.feature_importance;
+            Object.entries(fi)
+              .sort((a,b) => b[1]-a[1])
+              .slice(0,5)
+              .forEach(([fk, fv], i) => {
+                const pct = Math.round(fv * 100);
+                fiBars += fiBar(fiLabels[fk]||fk, pct, barClasses[i]);
+              });
+          } catch(e) {}
+        }
+
+        l.bindPopup(`
+          <b>${p.label}</b> ${icons[p.priority]||''}<br>
+          Priorytet: <b style="color:#ff6b35">${p.priority}</b> &nbsp;·&nbsp; Score: <b>${score}/100</b><br>
+          Hexagonów w klastrze: ${p.n_hexagons}<br>
+          <hr style="border-color:#1e2530;margin:6px 0">
+          <div style="font-size:9px;color:#5a6478;margin-bottom:5px;letter-spacing:1px">TOP 5 PRZYCZYN (FEATURE IMPORTANCE)</div>
+          ${fiBars}
+          <div style="font-size:9px;color:#5a6478;margin-top:5px">DBSCAN — spójny obszar priorytetowy</div>
+        `);
+      }
+    });
+  }
+
+  if (cfg.type === 'hexagons') {
+    return L.geoJSON(data, {
+      style: f => {
+        const p = f.properties||{};
+        const color = HEX_COLORS[p.priority] || '#888';
+        const isTop = p.top10;
+        return {
+          color:       isTop ? '#fff' : '#000',
+          weight:      isTop ? 2.5 : 0.4,
+          fillColor:   color,
+          fillOpacity: isTop ? 0.85 : 0.55,
+          opacity:     0.8,
+        };
+      },
+      onEachFeature:(f,l) => {
+        const p = f.properties||{};
+        const score = ((p.need_score||0)*100).toFixed(1);
+        const icons = { niski:'🟢', średni:'🟡', wysoki:'🟠', krytyczny:'🔴' };
+        l.bindPopup(`
+          ${p.top10?`<b style="color:#ff3366">🔥 RANK #${p.rank} — TOP 10</b><br>`:''}
+          ${icons[p.priority]||'⚪'} <b>Priorytet: ${p.priority}</b><br>
+          NEED_SCORE: <b style="color:#ff6b35">${score}/100</b><br>
+          ${p.cluster_label&&p.cluster_label!=='poza klastrem'?`Klaster: <b>${p.cluster_label}</b><br>`:''}
+          <hr style="border-color:#1e2530;margin:4px 0">
+          Ścieżki w hex: ${Math.round(p.cycling_len||0)} m<br>
+          Odl. do ścieżki: ${Math.round(p.dist_cycling||0)} m<br>
+          Odl. do licznika: ${Math.round(p.dist_counter||0)} m<br>
+          Przystanki: ${p.stops_cnt||0} &nbsp;·&nbsp; POI: ${p.poi_cnt||0}<br>
+          Stojaki: ${p.racks_cnt||0} &nbsp;·&nbsp; Hałas MAX: ${(p.noise_max||p.noise_avg||0).toFixed(1)}<br>
+          Zieleń bonus: ${(p.green_bonus||0).toFixed(2)} &nbsp;·&nbsp; PM10: ${(p.smog_pm10||0).toFixed(1)}
+        `);
+      }
+    });
+  }
+
+  if (cfg.type === 'noise') {
+    return L.geoJSON(data, {
+      style: f => {
+        const lvl = Math.min(f.properties?.noise_level??0, 7);
+        return { color:NOISE_COLORS[lvl], fillColor:NOISE_COLORS[lvl], fillOpacity:.35, weight:.3, opacity:.6 };
+      },
+      onEachFeature:(f,l) => l.bindPopup(`Hałas: <b>${f.properties?.noise_type||''}</b>`)
+    });
+  }
+
+  if (cfg.type === 'smog') {
+    return L.geoJSON(data, {
+      pointToLayer:(f,ll) => {
+        const pm = f.properties?.PM10??0;
+        return L.circleMarker(ll, { radius:12, color:smogColor(pm), fillColor:smogColor(pm), fillOpacity:.85, weight:2.5 });
+      },
+      onEachFeature:(f,l) => {
+        const p = f.properties||{};
+        l.bindPopup(`<b>${p.Dzielnica}</b><br>
+          PM10: <b style="color:#ff6b35">${p.PM10} µg/m³</b><br>
+          Jakość: ${smogLabel(p.PM10)}<br>
+          <span style="color:var(--muted);font-size:10px">Śr. roczna: ${p.PM10_szacowane_roczne} µg/m³</span>`);
+      }
+    });
+  }
+
+  if (cfg.type === 'stops') {
+    return L.geoJSON(data, {
+      pointToLayer:(f,ll) => {
+        const t = f.properties?.stop_type||'bus';
+        const color = t==='tram' ? '#ff3366' : '#ffe033';
+        return L.circleMarker(ll, { radius:t==='tram'?5:4, color, fillColor:color, fillOpacity:.85, weight:1.5 });
+      },
+      onEachFeature:(f,l) => {
+        const p = f.properties||{};
+        l.bindPopup(`${p.stop_type==='tram'?'🚃':'🚌'} ${p.name||'brak nazwy'}`);
+      }
+    });
+  }
+
+  if (cfg.type === 'counters') {
+    const tbody = document.getElementById('counter-tbody');
+    document.getElementById('counters-panel').style.display = 'block';
+    return L.geoJSON(data, {
+      pointToLayer:(f,ll) => {
+        const avg = f.properties?.avg_3m||0;
+        const r = Math.max(6, Math.min(16, avg/100));
+        return L.circleMarker(ll, { radius:r, color:'#00ffee', fillColor:'#00ffee', fillOpacity:.85, weight:2 });
+      },
+      onEachFeature:(f,l) => {
+        const p = f.properties||{};
+        l.bindPopup(`🚲 <b>${p.name||'Licznik'}</b><br>
+          Śr. 3 m-ce: <b style="color:#00ffee">${p.avg_3m??'—'}</b> rowerów/dzień<br>
+          <span style="color:var(--muted);font-size:10px">Ranking: #${p.rank??'—'}</span>`);
+        const tr = document.createElement('tr');
+        tr.innerHTML = `<td>${(p.name||'').substring(0,20)}</td><td class="count-val">${p.avg_3m??'—'}</td>`;
+        tr.onclick = () => { const c=f.geometry.coordinates; map.setView([c[1],c[0]],16); l.openPopup(); };
+        tbody.appendChild(tr);
+      }
+    });
+  }
+
+  if (cfg.type === 'line') {
+    return L.geoJSON(data, {
+      style:{ color:cfg.color, weight:cfg.weight, opacity:cfg.opacity },
+      onEachFeature:(f,l) => {
+        const p = f.properties||{};
+        const info = [p.name,p.highway,p.length?Math.round(p.length)+'m':null].filter(Boolean).join(' · ');
+        if(info) l.bindPopup(info);
+      }
+    });
+  }
+
+  if (cfg.type === 'point') {
+    return L.geoJSON(data, {
+      pointToLayer:(f,ll) => L.circleMarker(ll, { radius:cfg.radius||4, color:cfg.color, fillColor:cfg.color, fillOpacity:.8, weight:1 }),
+      onEachFeature:(f,l) => {
+        const p = f.properties||{};
+        const info = Object.entries(p).filter(([k,v])=>v&&k!='geometry').slice(0,4).map(([k,v])=>`<b>${k}:</b> ${v}`).join('<br>');
+        if(info) l.bindPopup(info);
+      }
+    });
+  }
+
+  if (cfg.type === 'poly') {
+    return L.geoJSON(data, {
+      style:{ color:cfg.color, fillColor:cfg.color, fillOpacity:cfg.fillOp||.3, weight:cfg.weight||1, opacity:.7 }
+    });
+  }
+
+  return null;
+}
+
+// ── DISTRICT FILTER ───────────────────────────────────────────────────────────
+let allData          = {};
+let districtFeatures = [];
+let activeDistrict   = null;
+let districtLayer    = null;
+
+async function loadDistricts() {
+  try {
+    const res = await fetch('output/districts.geojson');
+    if (!res.ok) return;
+    const gj = await res.json();
+    districtFeatures = gj.features || [];
+    const sel = document.getElementById('district-select');
+    districtFeatures
+      .map(f => f.properties?.name||'')
+      .filter(Boolean)
+      .sort()
+      .forEach(name => {
+        const opt = document.createElement('option');
+        opt.value = name; opt.textContent = name;
+        sel.appendChild(opt);
+      });
+  } catch(e) {
+    console.warn('Brak output/districts.geojson');
+  }
+}
+
+function getDistrictGeometry(name) {
+  const feat = districtFeatures.find(f => f.properties?.name === name);
+  return feat ? feat.geometry : null;
+}
+
+function filterGeoJSON(data, geom) {
+  if (!geom || !data?.features) return data;
+  const distL  = L.geoJSON({ type:'Feature', geometry:geom });
+  const bounds = distL.getBounds().pad(0.01);
+  const filtered = data.features.filter(f => {
+    if (!f.geometry) return false;
+    try {
+      const fl = L.geoJSON(f);
+      if (!fl.getLayers().length) return false;
+      return bounds.intersects(fl.getBounds());
+    } catch { return false; }
+  });
+  return { type:'FeatureCollection', features: filtered };
+}
+
+function rebuildLayer(cfg, data) {
+  if (groups[cfg.id]) { map.removeLayer(groups[cfg.id]); delete groups[cfg.id]; }
+  if (cfg.type === 'proposed') {
+    document.getElementById('routes-tbody').innerHTML = '';
+    document.getElementById('routes-panel').style.display = 'none';
+  }
+  if (cfg.type === 'counters') {
+    document.getElementById('counter-tbody').innerHTML = '';
+    document.getElementById('counters-panel').style.display = 'none';
+  }
+  const layer = _buildFromData(cfg, data);
+  if (layer) { groups[cfg.id] = layer; if (visible[cfg.id]) layer.addTo(map); }
+}
+
+function showDistrictBoundary(name) {
+  if (districtLayer) { map.removeLayer(districtLayer); districtLayer = null; }
+  if (!name) return;
+  const geom = getDistrictGeometry(name);
+  if (!geom) return;
+  districtLayer = L.geoJSON({ type:'Feature', geometry:geom }, {
+    style: { color:DISTRICT_COLOR, fillColor:'transparent', weight:2.5, opacity:.9, dashArray:'8,4' }
+  }).addTo(map);
+  map.fitBounds(districtLayer.getBounds(), { padding:[30,30] });
+}
+
+async function applyDistrict() {
+  const name = document.getElementById('district-select').value;
+  activeDistrict = name || null;
+
+  const badge = document.getElementById('district-badge');
+  badge.style.display = name ? 'inline-block' : 'none';
+  badge.textContent   = name ? name.toUpperCase() : 'FILTR AKTYWNY';
+
+  showDistrictBoundary(name);
+
+  for (const cfg of LAYERS) {
+    const raw = allData[cfg.id];
+    if (!raw) continue;
+    const filtered = name ? filterGeoJSON(raw, getDistrictGeometry(name)) : raw;
+    rebuildLayer(cfg, filtered);
+  }
+
+  if (!name) map.setView([50.0647, 19.9450], 13);
+}
+
+// ── INIT ──────────────────────────────────────────────────────────────────────
+async function init() {
+  buildSidebar();
+  await loadDistricts();
+  const loaderTxt = document.getElementById('loader-txt');
+  let loaded = 0;
+  for (const cfg of LAYERS) {
+    loaderTxt.textContent = `Wczytuję: ${cfg.label}...`;
+    const layer = await loadLayer(cfg);
+    if (layer) { groups[cfg.id] = layer; if (cfg.on) layer.addTo(map); loaded++; }
+  }
+  document.getElementById('loader').style.display = 'none';
+  document.getElementById('status').textContent = `Załadowano ${loaded}/${LAYERS.length} warstw`;
+}
+
+if (location.protocol === 'file:') {
+  document.getElementById('loader-txt').textContent = '⚠️ Użyj Live Server!';
+  document.getElementById('loader-sub').textContent = 'Kliknij prawym na index.html → Open with Live Server';
+} else {
+  init();
+}
+</script>
+</body>
+</html>

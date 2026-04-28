@@ -1,0 +1,22 @@
+{
+  "city": "Amsterdam",
+  "cycling_total_km": 891.8,
+  "cycling_n_segments": 9241,
+  "cycling_avg_segment_m": 97.0,
+  "cycling_median_segment_m": 33.0,
+  "cycling_std_segment_m": 161.0,
+  "cycling_density_km_km2": 4.072,
+  "cycling_km_per_1000pop": 0.968,
+  "racks_total": 3134,
+  "racks_per_1000pop": 3.4,
+  "racks_per_km_path": 3.5,
+  "hex_total": 1740,
+  "hex_covered_pct": 97.5,
+  "hex_cycling_avg_m": 525.0,
+  "hex_cycling_median_m": 454.0,
+  "hex_cycling_std_m": 349.0,
+  "hex_racks_avg": 1.8,
+  "hex_racks_std": 5.67,
+  "area_km2": 219.0,
+  "population": 921000
+}

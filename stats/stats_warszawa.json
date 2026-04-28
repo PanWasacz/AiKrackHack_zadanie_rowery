@@ -1,0 +1,22 @@
+{
+  "city": "Warszawa",
+  "cycling_total_km": 786.1,
+  "cycling_n_segments": 10567,
+  "cycling_avg_segment_m": 74.0,
+  "cycling_median_segment_m": 13.0,
+  "cycling_std_segment_m": 170.0,
+  "cycling_density_km_km2": 1.521,
+  "cycling_km_per_1000pop": 0.423,
+  "racks_total": 7868,
+  "racks_per_1000pop": 4.23,
+  "racks_per_km_path": 10.0,
+  "hex_total": 2653,
+  "hex_covered_pct": 79.8,
+  "hex_cycling_avg_m": 371.0,
+  "hex_cycling_median_m": 325.0,
+  "hex_cycling_std_m": 260.0,
+  "hex_racks_avg": 2.97,
+  "hex_racks_std": 4.57,
+  "area_km2": 517.0,
+  "population": 1860000
+}
